@@ -57,6 +57,7 @@ var activeNotes   = {};
 var lastVelocity  = 0;
 var lastRawNote   = -1;
 var dirty         = true;
+var _cdxReady     = false;  // false = first init; true = resuming from suspend
 
 // Progressive LED paint state (avoid flooding internal MIDI queue at init).
 var paintIndex    = 0;  // next pad to paint (0..31), 32 = done
@@ -520,6 +521,19 @@ function draw() {
 }
 
 globalThis.init = function() {
+  if (_cdxReady) {
+    // Resuming from suspend — JS state preserved by suspend_keeps_js.
+    // activeNotes already flushed by flushAllPitches() on Back press.
+    // Repaint LEDs and screen without wiping chord memory.
+    dirty = true;
+    schedulePaintBase();
+    var resumeLabel = chordPersist ? chordPersist.name : '';
+    announce('ChordDex resumed.' + (resumeLabel ? ' Last chord: ' + resumeLabel + '.' : ''));
+    draw();
+    return;
+  }
+  // Fresh start.
+  _cdxReady    = true;
   activeNotes  = {};
   lastVelocity = 0;
   lastRawNote  = -1;
