@@ -129,6 +129,71 @@ function paintBase() {
   for (var n = 68; n <= 99; n++) padLed(n, baseColor(n));
 }
 
+// ── Mini chromatic keyboard ───────────────────────────────────────────────
+// One octave (C..B) rendered at the bottom of the 128×64 screen.
+// White keys: 7 × 18 px wide, 18 px tall. Black keys: 11 × 12 px, on top.
+// Active pitch class → filled white. Ghost (persist) → dithered. Normal → outline.
+
+var KB_X  = 1;   // left margin
+var KB_Y  = 46;  // top of keyboard
+var KB_WW = 18;  // white key width (7 × 18 = 126 + 1px margin = 127)
+var KB_WH = 18;  // white key height
+var KB_BW = 11;  // black key width
+var KB_BH = 12;  // black key height
+
+// Pitch classes of white keys in order C D E F G A B.
+var WHITE_PCS = [0, 2, 4, 5, 7, 9, 11];
+
+// Black keys: pitch class + x position (centered at white-key boundary).
+var BLACK_KEYS = [
+  { pc: 1,  x: 14  },  // C# — C|D boundary at x=19, shifted left 5
+  { pc: 3,  x: 32  },  // D# — D|E boundary at x=37
+  { pc: 6,  x: 68  },  // F# — F|G boundary at x=73
+  { pc: 8,  x: 86  },  // G# — G|A boundary at x=91
+  { pc: 10, x: 104 },  // A# — A|B boundary at x=109
+];
+
+function drawKeyboard(activePcs, persistPcs) {
+  // 1. White keys.
+  for (var wi = 0; wi < 7; wi++) {
+    var wpc = WHITE_PCS[wi];
+    var kx  = KB_X + wi * KB_WW;
+    if (activePcs[wpc]) {
+      fill_rect(kx, KB_Y, KB_WW - 1, KB_WH, 1);
+    } else if (persistPcs && persistPcs[wpc]) {
+      // Ghost: outline + dither fill (every other pixel).
+      draw_rect(kx, KB_Y, KB_WW - 1, KB_WH, 1);
+      for (var dy = 1; dy < KB_WH - 1; dy++) {
+        for (var dx = 1; dx < KB_WW - 2; dx++) {
+          if ((dx + dy) % 2 === 0) fill_rect(kx + dx, KB_Y + dy, 1, 1, 1);
+        }
+      }
+    } else {
+      draw_rect(kx, KB_Y, KB_WW - 1, KB_WH, 1);
+    }
+  }
+
+  // 2. Black keys (drawn on top; erase underlying white pixels first).
+  for (var bi = 0; bi < 5; bi++) {
+    var bk  = BLACK_KEYS[bi];
+    var bx  = bk.x;
+    // Clear the area so black key sits on dark background.
+    fill_rect(bx, KB_Y, KB_BW, KB_BH, 0);
+    if (activePcs[bk.pc]) {
+      fill_rect(bx, KB_Y, KB_BW, KB_BH, 1);   // pressed = white/bright
+    } else if (persistPcs && persistPcs[bk.pc]) {
+      // Ghost: dithered bright.
+      for (var dy2 = 0; dy2 < KB_BH; dy2++) {
+        for (var dx2 = 0; dx2 < KB_BW; dx2++) {
+          if ((dx2 + dy2) % 2 === 0) fill_rect(bx + dx2, KB_Y + dy2, 1, 1, 1);
+        }
+      }
+    } else {
+      draw_rect(bx, KB_Y, KB_BW, KB_BH, 1);   // normal = dark with outline
+    }
+  }
+}
+
 function schedulePaintBase() {
   paintIndex = 0;
 }
@@ -554,15 +619,13 @@ function draw() {
   var dither = (activeCount === 0) && !!chordPersist;
 
   if (!show) {
-    bigPrintCentered(22, '---', 1, 2);
-    var msg = 'play some pads';
-    print(Math.floor((128 - msg.length * 6) / 2), 52, msg, 1);
+    bigPrintCentered(12, '---', 1, 2);
   } else {
     if (show.name.length * 12 <= 128) {
-      bigPrintCentered(18, show.name, 1, 2, dither);
+      bigPrintCentered(10, show.name, 1, 2, dither);
     } else {
       var cw = show.name.length * 6;
-      print(Math.max(2, Math.floor((128 - cw) / 2)), 24, show.name, 1);
+      print(Math.max(2, Math.floor((128 - cw) / 2)), 14, show.name, 1);
     }
     var noteStr = show.notes.join(' ');
     if (noteStr.length * 6 > 124) {
@@ -570,8 +633,18 @@ function draw() {
       noteStr = noteStr.substring(0, maxChars) + '...';
     }
     var nw = noteStr.length * 6;
-    print(Math.max(2, Math.floor((128 - nw) / 2)), 52, noteStr, 1);
+    print(Math.max(2, Math.floor((128 - nw) / 2)), 27, noteStr, 1);
   }
+
+  // Chromatic keyboard at bottom.
+  var activePcs = {};
+  for (var _kn in activeNotes) activePcs[pc(+_kn)] = 1;
+  var persistPcs = null;
+  if (!atPeak && chordPersist) {
+    persistPcs = {};
+    for (var _pk in peakPads) persistPcs[pc(+_pk)] = 1;
+  }
+  drawKeyboard(activePcs, persistPcs);
 
 
   // Screen reader: announce only at peak (growing/stable), never during release.
