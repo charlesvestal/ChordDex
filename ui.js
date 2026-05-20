@@ -57,7 +57,7 @@ var activeNotes   = {};
 var lastVelocity  = 0;
 var lastRawNote   = -1;
 var dirty         = true;
-var _cdxReady     = false;  // false = first init; true = resuming from suspend
+var _needsInitPaint  = true;   // paint LEDs on first tick (init() padLed sends may be dropped)
 
 // Progressive LED paint state (avoid flooding internal MIDI queue at init).
 var paintIndex    = 0;  // next pad to paint (0..31), 32 = done
@@ -521,35 +521,30 @@ function draw() {
 }
 
 globalThis.init = function() {
-  if (_cdxReady) {
-    // Resuming from suspend — JS state preserved by suspend_keeps_js.
-    // activeNotes already flushed by flushAllPitches() on Back press.
-    // Repaint LEDs and screen without wiping chord memory.
-    dirty = true;
-    schedulePaintBase();
-    var resumeLabel = chordPersist ? chordPersist.name : '';
-    announce('ChordDex resumed.' + (resumeLabel ? ' Last chord: ' + resumeLabel + '.' : ''));
-    draw();
-    return;
-  }
-  // Fresh start.
-  _cdxReady    = true;
-  activeNotes  = {};
-  lastVelocity = 0;
-  lastRawNote  = -1;
+  // _needsInitPaint defers LED painting to first tick() so padLed messages
+  // aren't dropped before the host has shown the tool UI.
+  _needsInitPaint  = true;
+  activeNotes      = {};
+  lastVelocity     = 0;
+  lastRawNote      = -1;
   lastAnnouncedLabel = '';
-  chordPersist = null;
+  chordPersist     = null;
   buildingMaxCount = 0;
   lastActiveCount  = 0;
   releaseDebounceAt = 0;
-  peakPads = {};
-  dirty        = true;
-  schedulePaintBase();
+  peakPads         = {};
+  dirty            = true;
   announce('ChordDex. Play pads to detect chords.');
   draw();
 };
 
 globalThis.tick = function() {
+  if (_needsInitPaint) {
+    _needsInitPaint = false;
+    paintBase();        // first tick after open: paint all LEDs at once
+    paintIndex = 32;    // mark done; paintTick() below is a no-op
+    dirty = true;
+  }
   paintTick();
   // Force redraw once the release-debounce window expires so a staggered
   // release transitions without needing another MIDI event.
@@ -567,7 +562,7 @@ globalThis.onMidiMessageInternal = function(msg) {
   var note = msg[1];
   var vel  = msg.length > 2 ? msg[2] : 0;
 
-  // Back button (CC 51) — exit to Tools menu
+  // Back button (CC 51) — flush notes then return to Tools menu.
   if (st === 0xB0 && note === 51 && vel === 127) {
     flushAllPitches();
     if (typeof host_return_to_menu === 'function') host_return_to_menu();
