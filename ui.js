@@ -4,6 +4,33 @@
 
 var NOTE_NAMES = ['C','C#','D','D#','E','F','F#','G','G#','A','A#','B'];
 
+// Interval names by semitone count (simple + compound up to M13).
+// Index = number of semitones from lower to upper note.
+var INTERVAL_NAMES = [
+  'P1',  // 0  — unison
+  'm2',  // 1
+  'M2',  // 2
+  'm3',  // 3
+  'M3',  // 4
+  'P4',  // 5
+  'TT',  // 6  — tritone (A4 / d5)
+  'P5',  // 7
+  'm6',  // 8
+  'M6',  // 9
+  'm7',  // 10
+  'M7',  // 11
+  'P8',  // 12 — octave
+  'm9',  // 13
+  'M9',  // 14
+  'm10', // 15
+  'M10', // 16
+  'P11', // 17
+  'A11', // 18 — augmented 11th / tritone + octave
+  'P12', // 19
+  'm13', // 20
+  'M13', // 21
+];
+
 // All intervals mod 12. Patterns are pitch-class sets, not voicings.
 // Order matters only for tie-breaking when multiple patterns match.
 var CHORD_PATTERNS = [
@@ -273,6 +300,15 @@ function getChord() {
     return { name: nm, notes: [nm] };
   }
 
+  // Two unique pitch classes → name the interval.
+  if (pcs.length === 2) {
+    var loSemi = absSemi(nums[0]);
+    var hiSemi = absSemi(nums[nums.length - 1]);
+    var span = hiSemi - loSemi;
+    var iName = span < INTERVAL_NAMES.length ? INTERVAL_NAMES[span] : ('+' + span);
+    return { name: iName, notes: noteNames };
+  }
+
   // Exact pc-set match; prefer root == bass, then larger pattern.
   var best = null;
   for (var ri = 0; ri < pcs.length; ri++) {
@@ -344,6 +380,8 @@ var FONT_5x7 = {
   'G':[0x0E,0x11,0x10,0x17,0x11,0x11,0x0E],
   'M':[0x11,0x1B,0x15,0x15,0x11,0x11,0x11],
   'O':[0x0E,0x11,0x11,0x11,0x11,0x11,0x0E],
+  'P':[0x1E,0x11,0x11,0x1E,0x10,0x10,0x10],
+  'T':[0x1F,0x04,0x04,0x04,0x04,0x04,0x04],
   'a':[0x00,0x00,0x0E,0x01,0x0F,0x11,0x0F],
   'c':[0x00,0x00,0x0E,0x10,0x10,0x10,0x0E],
   'e':[0x00,0x00,0x0E,0x11,0x1F,0x10,0x0E],
@@ -365,6 +403,7 @@ var FONT_5x7 = {
   '5':[0x1F,0x10,0x1E,0x01,0x01,0x11,0x0E],
   '6':[0x06,0x08,0x10,0x1E,0x11,0x11,0x0E],
   '7':[0x1F,0x01,0x02,0x04,0x08,0x08,0x08],
+  '8':[0x0E,0x11,0x11,0x0E,0x11,0x11,0x0E],
   '9':[0x0E,0x11,0x11,0x0F,0x01,0x02,0x0C],
   '#':[0x0A,0x1F,0x0A,0x1F,0x0A,0x00,0x00],
   '/':[0x01,0x02,0x04,0x08,0x10,0x00,0x00],
@@ -429,9 +468,23 @@ function announce(text) {
   }
 }
 
-// Convert a chord label (e.g. "C#m7") into a spoken form for TTS.
+// Full spoken names for interval abbreviations (used in speakLabel + announcements).
+var INTERVAL_SPOKEN = {
+  'P1':'unison',       'm2':'minor second',  'M2':'major second',
+  'm3':'minor third',  'M3':'major third',   'P4':'perfect fourth',
+  'TT':'tritone', 'Tritone':'tritone',      'P5':'perfect fifth', 'm6':'minor sixth',
+  'M6':'major sixth',  'm7':'minor seventh', 'M7':'major seventh',
+  'P8':'octave',       'm9':'minor ninth',   'M9':'major ninth',
+  'm10':'minor tenth', 'M10':'major tenth',  'P11':'perfect eleventh',
+  'A11':'augmented eleventh', 'P12':'perfect twelfth',
+  'm13':'minor thirteenth',   'M13':'major thirteenth'
+};
+
+// Convert a chord/interval label into a spoken form for TTS.
 function speakLabel(label) {
   if (!label) return '';
+  // Pure interval abbreviation — return full name directly (avoids M/m confusion).
+  if (INTERVAL_SPOKEN[label]) return INTERVAL_SPOKEN[label];
   var out = '';
   for (var i = 0; i < label.length; i++) {
     var ch = label.charAt(i);
@@ -441,6 +494,17 @@ function speakLabel(label) {
     else out += ch;
   }
   return out.replace(/\s+/g, ' ').trim();
+}
+
+// Build announcement string for an interval: include note names so
+// "minor third" vs "major third" is unambiguous without looking at screen.
+function speakInterval(name, noteNames) {
+  var spoken = INTERVAL_SPOKEN[name] || name;
+  if (noteNames && noteNames.length >= 2) {
+    // e.g. "C, E, major third"
+    return noteNames[0] + ', ' + noteNames[1] + ', ' + spoken;
+  }
+  return spoken;
 }
 
 function draw() {
@@ -510,11 +574,19 @@ function draw() {
   }
 
 
-  // Screen reader: announce only when a live chord changes.
-  var label = chord ? chord.name : '';
-  if (label !== lastAnnouncedLabel) {
-    lastAnnouncedLabel = label;
-    if (label) announce(speakLabel(label));
+  // Screen reader: announce only at peak (growing/stable), never during release.
+  // Intervals get note names prepended so major/minor is unambiguous by ear.
+  if (atPeak && chord) {
+    var label = chord.name;
+    if (label !== lastAnnouncedLabel) {
+      lastAnnouncedLabel = label;
+      var spoken = INTERVAL_SPOKEN[label]
+        ? speakInterval(label, chord.notes)
+        : speakLabel(label);
+      announce(spoken);
+    }
+  } else if (activeCount === 0) {
+    lastAnnouncedLabel = '';
   }
 
   dirty = false;
