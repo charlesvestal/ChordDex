@@ -9,12 +9,10 @@
         "for Move's chromatic",
         "pads.",
         "",
-        "Didactic overlay,",
-        "no audio output.",
-        "",
-        "Play pads: chord",
-        "name shows on the",
-        "screen."
+        "Plays through a",
+        "Move track and",
+        "shows the chord",
+        "name on screen."
       ]
     },
     {
@@ -144,6 +142,26 @@
       ]
     },
     {
+      "title": "Audio",
+      "lines": [
+        "ChordDex sends MIDI",
+        "to Move's tracks.",
+        "",
+        "Setup:",
+        "1) Load an",
+        " instrument on any",
+        " track.",
+        "2) Set that track's",
+        " MIDI in to ch 1.",
+        "3) Open ChordDex.",
+        "",
+        "Pads now sound",
+        "through the chosen",
+        "instrument as you",
+        "press them."
+      ]
+    },
+    {
       "title": "Exit",
       "lines": [
         "Press the Back",
@@ -167,9 +185,11 @@
         "scales planned for",
         "a future update.",
         "",
-        "No MIDI out: the",
-        "module does not",
-        "drive a synth.",
+        "MIDI out goes to",
+        "Move's track input",
+        "on ch 1 (USB cable",
+        "2, like Schwung's",
+        "seq-test).",
         "",
         "Source and issues:",
         "github.com/",
