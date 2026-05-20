@@ -1,13 +1,14 @@
 # ChordDex
 
 Real-time chord & note recognizer for Ableton Move.
-It's a didactic overlay for Move's chromatic mode: play any combination of pads and it names the chord on screen (plus the individual notes)
+Play any combination of pads and it names the chord on screen (plus the individual notes), and routes MIDI to a Move track so you actually hear the chord through whatever instrument you have loaded.
 Tool module for the [Schwung](https://github.com/charlesvestal/schwung) platform.
 
 
 
 ## Features
 
+- **MIDI out**: pads play through a Move track instrument. Load any instrument on a track, set its MIDI input to ch 1, and ChordDex sends note on/off as you play (USB cable 2, same path as Schwung's `seq-test`)
 - Detects chords played on the Move pads and displays the name on the 128×64 screen
 - Supports triads, 6ths, 7ths, 9ths, 11ths, 13ths, sus, add, power, slash chords, and shell voicings (e.g. `C-E-B` = `Cmaj7`)
 - Uses the bass note as a tiebreaker for ambiguous voicings (e.g. `C6` vs `Am7`)
@@ -57,8 +58,9 @@ Restart the Move to load the module. Then open it from the Tools menu.
 
 ## Notes
 
-- No audio: the module does not route pad input to a synth. It's a didactic
-  overlay, not an instrument.
+- Audio: pads send MIDI to Move tracks via `move_midi_inject_to_move` on USB
+  cable 2 (the same routing seq-test's DSP uses). Set the target track's
+  MIDI input to channel 1 to hear it.
 - Scale is currently hardcoded to C major. Configurable key/scale is a planned
   addition.
 - The Move's isomorphic pad layout is: MIDI = `68 + row*8 + col`, pitch class

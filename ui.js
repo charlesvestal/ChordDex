@@ -142,6 +142,55 @@ function padsAllOff() {
   for (var n = 68; n <= 99; n++) padLed(n, 0);
 }
 
+// --- MIDI output: play notes through a Move track's instrument --------------
+// Uses move_midi_inject_to_move() — the same path that song-mode and davebox
+// use. 4-byte USB-MIDI packet: [cin, status, d1, d2] where cin = high nibble
+// of status (0x09 note on, 0x08 note off). Configure a Move track with the
+// matching MIDI in channel and an instrument to hear sound.
+var MIDI_BASE_NOTE = 36;  // bottom-left pad (absSemi 9) → MIDI 45 (A2)
+var MIDI_CHANNEL   = 0;   // 0-15. User-facing ch = MIDI_CHANNEL + 1 (= 1).
+var pitchRefcount  = {};
+
+function padPitch(note) {
+  return absSemi(note) + MIDI_BASE_NOTE;
+}
+
+function midiOut(msg) {
+  // msg = [status, d1, d2]. Pack into 4-byte USB-MIDI packet.
+  // Cable 2 = the USB-A virtual cable Move's tracks listen to for MIDI in,
+  // matching how seq-test DSP injects notes (CABLE_USB=2). Cable 0 is the
+  // pad-press route used by song-mode — wrong path for instrument notes.
+  if (typeof move_midi_inject_to_move !== 'function') return;
+  var cin = (msg[0] >> 4) & 0x0F;
+  var pkt = [(2 << 4) | cin, msg[0], msg[1], msg[2]];
+  try { move_midi_inject_to_move(pkt); } catch (e) {}
+}
+
+function sendPitchOn(note, vel) {
+  var p = padPitch(note);
+  if (p < 0 || p > 127) return;
+  var prev = pitchRefcount[p] || 0;
+  pitchRefcount[p] = prev + 1;
+  if (prev === 0) midiOut([0x90 | MIDI_CHANNEL, p, vel || 100]);
+}
+
+function sendPitchOff(note) {
+  var p = padPitch(note);
+  if (p < 0 || p > 127) return;
+  var prev = pitchRefcount[p] || 0;
+  if (prev <= 1) {
+    delete pitchRefcount[p];
+    midiOut([0x80 | MIDI_CHANNEL, p, 0]);
+  } else {
+    pitchRefcount[p] = prev - 1;
+  }
+}
+
+function flushAllPitches() {
+  for (var pk in pitchRefcount) midiOut([0x80 | MIDI_CHANNEL, +pk, 0]);
+  pitchRefcount = {};
+}
+
 // Absolute pitch in semitones (no mod 12) for a pad MIDI number.
 function absSemi(note) {
   var base = note - 68;
@@ -459,6 +508,7 @@ function draw() {
     print(Math.max(2, Math.floor((128 - nw) / 2)), 52, noteStr, 1);
   }
 
+
   // Screen reader: announce only when a live chord changes.
   var label = chord ? chord.name : '';
   if (label !== lastAnnouncedLabel) {
@@ -505,6 +555,7 @@ globalThis.onMidiMessageInternal = function(msg) {
 
   // Back button (CC 51) — exit to Tools menu
   if (st === 0xB0 && note === 51 && vel === 127) {
+    flushAllPitches();
     if (typeof host_return_to_menu === 'function') host_return_to_menu();
     else if (typeof host_exit_module === 'function') host_exit_module();
     return;
@@ -522,6 +573,7 @@ globalThis.onMidiMessageInternal = function(msg) {
       lastVelocity = vel;
       lastRawNote  = note;
       paintTwins(note, true);
+      sendPitchOn(note, vel);
       dirty = true;
     }
 
@@ -529,12 +581,14 @@ globalThis.onMidiMessageInternal = function(msg) {
     if (isPad) {
       delete activeNotes[note];
       paintTwins(note, false);
+      sendPitchOff(note);
       dirty = true;
     }
 
   } else if (st === 0xB0 && note === 123) {
     // All notes off
     activeNotes = {};
+    flushAllPitches();
     schedulePaintBase();
     dirty = true;
   }
